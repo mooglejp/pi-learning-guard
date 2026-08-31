@@ -1,0 +1,138 @@
+[
+  {
+    "schemaVersion": 1,
+    "type": "before_agent_start",
+    "prompt": "Read fixture.txt, then finish.",
+    "imageCount": 0,
+    "systemPromptPresent": true
+  },
+  {
+    "schemaVersion": 1,
+    "type": "tool_call",
+    "toolCallId": "contract-tool-call",
+    "toolName": "read",
+    "input": { "path": "fixture.txt" }
+  },
+  {
+    "schemaVersion": 1,
+    "type": "turn_end",
+    "turnIndex": 0,
+    "assistantMessage": {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "toolCall",
+          "id": "contract-tool-call",
+          "name": "read",
+          "arguments": { "path": "fixture.txt" }
+        }
+      ],
+      "api": "faux",
+      "provider": "faux",
+      "model": "faux-1",
+      "usage": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 0,
+        "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 }
+      },
+      "stopReason": "toolUse",
+      "timestamp": 0
+    },
+    "toolResults": [
+      {
+        "role": "toolResult",
+        "toolCallId": "contract-tool-call",
+        "toolName": "read",
+        "content": [{ "type": "text", "text": "fixture\n" }],
+        "isError": false,
+        "timestamp": 0
+      }
+    ]
+  },
+  {
+    "schemaVersion": 1,
+    "type": "turn_end",
+    "turnIndex": 1,
+    "assistantMessage": {
+      "role": "assistant",
+      "content": [{ "type": "text", "text": "done" }],
+      "api": "faux",
+      "provider": "faux",
+      "model": "faux-1",
+      "usage": {
+        "input": 0,
+        "output": 0,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "totalTokens": 0,
+        "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 }
+      },
+      "stopReason": "stop",
+      "timestamp": 0
+    },
+    "toolResults": []
+  },
+  {
+    "schemaVersion": 1,
+    "type": "agent_end",
+    "messages": [
+      {
+        "role": "user",
+        "content": [{ "type": "text", "text": "Read fixture.txt, then finish." }],
+        "timestamp": 0
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "toolCall",
+            "id": "contract-tool-call",
+            "name": "read",
+            "arguments": { "path": "fixture.txt" }
+          }
+        ],
+        "api": "faux",
+        "provider": "faux",
+        "model": "faux-1",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 }
+        },
+        "stopReason": "toolUse",
+        "timestamp": 0
+      },
+      {
+        "role": "toolResult",
+        "toolCallId": "contract-tool-call",
+        "toolName": "read",
+        "content": [{ "type": "text", "text": "fixture\n" }],
+        "isError": false,
+        "timestamp": 0
+      },
+      {
+        "role": "assistant",
+        "content": [{ "type": "text", "text": "done" }],
+        "api": "faux",
+        "provider": "faux",
+        "model": "faux-1",
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "cacheRead": 0,
+          "cacheWrite": 0,
+          "totalTokens": 0,
+          "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0, "total": 0 }
+        },
+        "stopReason": "stop",
+        "timestamp": 0
+      }
+    ]
+  }
+]

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pi-learning-guard.local/schemas/config.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "enabled", "scope", "completion_mode", "incident_detection", "reflection", "promotion", "privacy", "limits"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "enabled": { "type": "boolean" },
+    "scope": { "enum": ["project", "global"] },
+    "completion_mode": { "enum": ["standard", "strict"] },
+    "incident_detection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool_failures", "repeated_failure_threshold", "natural_language_corrections"],
+      "properties": {
+        "tool_failures": { "type": "boolean" },
+        "repeated_failure_threshold": { "type": "integer", "minimum": 2, "maximum": 20 },
+        "natural_language_corrections": { "enum": ["disabled", "confirm", "possible"] }
+      }
+    },
+    "reflection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "mode", "critic_profile", "max_evidence_chars"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "mode": { "const": "queued" },
+        "critic_profile": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "max_evidence_chars": { "type": "integer", "minimum": 100, "maximum": 100000 }
+      }
+    },
+    "promotion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["default_mode", "auto_candidate_to_shadow", "auto_suspend_on_dispute"],
+      "properties": {
+        "default_mode": { "enum": ["manual", "automatic"] },
+        "auto_candidate_to_shadow": { "type": "boolean" },
+        "auto_suspend_on_dispute": { "type": "boolean" }
+      }
+    },
+    "privacy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["store_raw_tool_output", "redact_absolute_home_paths", "secret_patterns"],
+      "properties": {
+        "store_raw_tool_output": { "type": "boolean" },
+        "redact_absolute_home_paths": { "type": "boolean" },
+        "secret_patterns": { "type": "array", "maxItems": 100, "items": { "type": "string", "minLength": 1, "maxLength": 500 } }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_active_rules", "max_rule_evaluations_per_event", "max_followups_per_agent_run", "max_incidents_per_session", "evaluation_timeout_ms"],
+      "properties": {
+        "max_active_rules": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "max_rule_evaluations_per_event": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "max_followups_per_agent_run": { "type": "integer", "minimum": 0, "maximum": 10 },
+        "max_incidents_per_session": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "evaluation_timeout_ms": { "type": "integer", "minimum": 1, "maximum": 60000 }
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pi-learning-guard.local/schemas/observation.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "timestamp", "rule_id", "rule_revision", "rule_content_hash", "rule_state", "session_id", "phase", "matched", "decision", "reason_code", "evidence_refs", "user_feedback", "evaluator_version"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "id": { "type": "string", "format": "uuid" },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "rule_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$" },
+    "rule_revision": { "type": "integer", "minimum": 1 },
+    "rule_content_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "rule_state": { "enum": ["shadow", "active"] },
+    "session_id": { "type": "string", "minLength": 1 },
+    "phase": { "enum": ["pre_tool", "post_turn", "completion"] },
+    "matched": { "type": "boolean" },
+    "decision": { "enum": ["not_applicable", "pass", "warn", "block", "would_block", "evaluation_error"] },
+    "reason_code": { "type": ["string", "null"] },
+    "evidence_refs": { "type": "array", "uniqueItems": true, "items": { "type": "string", "pattern": "^ledger://[^/]+/.+$" } },
+    "user_feedback": { "enum": [null, "confirmed_violation", "disputed"] },
+    "evaluator_version": { "type": "string", "minLength": 1 }
+  }
+}

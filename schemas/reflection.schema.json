@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pi-learning-guard.local/schemas/reflection.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "incident_id", "critic", "direct_cause", "recurrence_conditions", "generalizable", "classification", "classification_reason", "false_positive_risks", "proposal", "confidence", "created_at"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "id": { "type": "string", "format": "uuid" },
+    "incident_id": { "type": "string", "format": "uuid" },
+    "critic": {
+      "type": "object", "additionalProperties": false, "required": ["provider", "model", "prompt_version"],
+      "properties": { "provider": { "type": "string", "minLength": 1 }, "model": { "type": "string", "minLength": 1 }, "prompt_version": { "type": "string", "minLength": 1 } }
+    },
+    "direct_cause": { "type": "string", "minLength": 1, "maxLength": 12000 },
+    "recurrence_conditions": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 2000 } },
+    "generalizable": { "type": "boolean" },
+    "classification": { "enum": ["knowledge", "skill", "verifier"] },
+    "classification_reason": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "false_positive_risks": { "type": "array", "maxItems": 50, "items": { "type": "string", "maxLength": 2000 } },
+    "proposal": {
+      "type": "object", "additionalProperties": false, "required": ["artifact_type", "template", "parameters"],
+      "properties": {
+        "artifact_type": { "enum": ["knowledge", "skill", "verifier"] },
+        "template": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "parameters": { "type": "object", "additionalProperties": true }
+      }
+    },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "created_at": { "type": "string", "format": "date-time" }
+  }
+}

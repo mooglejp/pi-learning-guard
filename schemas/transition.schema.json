@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pi-learning-guard.local/schemas/transition.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "timestamp", "rule_id", "revision", "from", "to", "reason", "actor", "content_hash"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "id": { "type": "string", "format": "uuid" },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "rule_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,127}$" },
+    "revision": { "type": "integer", "minimum": 1 },
+    "from": { "enum": ["candidate", "shadow", "active", "rejected", "suspended", "retired"] },
+    "to": { "enum": ["candidate", "shadow", "active", "rejected", "suspended", "retired"] },
+    "reason": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "actor": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "content_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "artifact_type": { "enum": ["knowledge", "skill", "verifier"] },
+    "statistics_snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["shadowMatches", "distinctSessions", "disputes", "feedbackCount", "distinctIncidents", "evaluationErrors", "replayPassed", "humanApproved", "previousDisputes"],
+      "properties": {
+        "shadowMatches": { "type": "integer", "minimum": 0 },
+        "distinctSessions": { "type": "integer", "minimum": 0 },
+        "disputes": { "type": "integer", "minimum": 0 },
+        "feedbackCount": { "type": "integer", "minimum": 0 },
+        "distinctIncidents": { "type": "integer", "minimum": 0 },
+        "evaluationErrors": { "type": "integer", "minimum": 0 },
+        "replayPassed": { "type": "boolean" },
+        "humanApproved": { "type": "boolean" },
+        "previousDisputes": { "type": "integer", "minimum": 0 },
+        "singleIncidentApproved": { "type": "boolean" }
+      }
+    },
+    "approval": {
+      "type": "object", "additionalProperties": false, "required": ["approved_by", "cli_version", "statistics_hash"],
+      "properties": {
+        "approved_by": { "type": "string", "minLength": 1 },
+        "cli_version": { "type": "string", "minLength": 1 },
+        "statistics_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+      }
+    },
+    "automation": {
+      "type": "object", "additionalProperties": false, "required": ["controller", "cli_version", "statistics_hash"],
+      "properties": {
+        "controller": { "type": "string", "minLength": 1 },
+        "cli_version": { "type": "string", "minLength": 1 },
+        "statistics_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+      }
+    }
+  }
+}

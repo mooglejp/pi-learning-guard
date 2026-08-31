@@ -1,0 +1,56 @@
+{
+  "name": "pi-learning-guard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic learned-verifier extension for Pi Coding Agent",
+  "files": [
+    "dist",
+    "!dist/test",
+    "extensions",
+    "src",
+    "schemas",
+    "prompts",
+    "skills",
+    "docs",
+    "README.md"
+  ],
+  "exports": {
+    ".": "./dist/extensions/learner/index.js"
+  },
+  "bin": {
+    "pi-learn": "./dist/src/cli/main.js"
+  },
+  "pi": {
+    "extensions": [
+      "./extensions/learner/index.ts"
+    ],
+    "skills": [
+      "./skills/learning-guard/SKILL.md"
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test dist/test/**/*.test.js",
+    "check": "npm run typecheck && npm test",
+    "pi-learn": "node dist/src/cli/main.js"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "0.84.4",
+    "@types/node": "^20.17.0",
+    "typescript": "^5.7.0"
+  },
+  "dependencies": {
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "minimatch": "^10.2.6",
+    "typebox": "^1.3.7",
+    "yaml": "^2.8.1"
+  }
+}

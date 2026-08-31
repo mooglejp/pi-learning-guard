@@ -1,0 +1,11 @@
+{
+    "schema_version": 2,
+    "commit": "",
+    "indexed_at": "2026-08-31T02:06:43Z",
+    "project": "pi-learning-guard",
+    "nodes": 881,
+    "edges": 2012,
+    "original_size": 2949120,
+    "compressed_size": 231138,
+    "compression_level": 3
+}

@@ -1,0 +1,28 @@
+[
+  {
+    "schemaVersion": 1,
+    "type": "before_agent_start",
+    "prompt": "check this",
+    "imageCount": 0,
+    "systemPromptPresent": true
+  },
+  {
+    "schemaVersion": 1,
+    "type": "tool_call",
+    "toolCallId": "call-1",
+    "toolName": "bash",
+    "input": { "command": "npm test" }
+  },
+  {
+    "schemaVersion": 1,
+    "type": "turn_end",
+    "turnIndex": 0,
+    "assistantMessage": { "role": "assistant", "content": [] },
+    "toolResults": []
+  },
+  {
+    "schemaVersion": 1,
+    "type": "agent_end",
+    "messages": [{ "role": "assistant", "content": [] }]
+  }
+]

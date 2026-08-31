@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pi-learning-guard.local/schemas/incident.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "created_at", "scope", "session", "trigger", "summary", "expected", "observed", "evidence_refs", "redaction", "status", "dedupe_fingerprint"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "id": { "type": "string", "format": "uuid" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "scope": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "project_root_fingerprint"],
+      "properties": { "kind": { "enum": ["project", "global"] }, "project_root_fingerprint": { "$ref": "#/$defs/hash" } }
+    },
+    "session": {
+      "type": "object", "additionalProperties": false, "required": ["id", "turn_index", "cwd"],
+      "properties": { "id": { "type": "string", "minLength": 1 }, "turn_index": { "type": "integer", "minimum": 0 }, "cwd": { "type": "string" } }
+    },
+    "trigger": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "detector", "confidence"],
+      "properties": {
+        "kind": { "enum": ["user_correction", "tool_failure", "verification_gap", "unsafe_attempt", "repeated_failure", "manual", "regression_test_failure"] },
+        "detector": { "type": "string", "minLength": 1 },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "expected": { "type": "string", "maxLength": 12000 },
+    "observed": { "type": "string", "maxLength": 12000 },
+    "evidence_refs": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/evidenceRef" } },
+    "redaction": {
+      "type": "object", "additionalProperties": false, "required": ["applied", "patterns"],
+      "properties": { "applied": { "type": "boolean" }, "patterns": { "type": "array", "uniqueItems": true, "items": { "type": "string" } } }
+    },
+    "status": { "enum": ["open", "resolved", "possible_correction"] },
+    "dedupe_fingerprint": { "$ref": "#/$defs/hash" },
+    "related_incident_ids": { "type": "array", "uniqueItems": true, "items": { "type": "string", "format": "uuid" } }
+  },
+  "$defs": {
+    "hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "evidenceRef": { "type": "string", "pattern": "^ledger://[^/]+/.+$" }
+  }
+}
