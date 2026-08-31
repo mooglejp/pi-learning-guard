@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
 
@@ -67,7 +68,7 @@ test("real Pi AgentSession emits the four canonical contract events with a local
     const fauxModulePath = resolve(
       "node_modules/@earendil-works/pi-coding-agent/node_modules/@earendil-works/pi-ai/dist/providers/faux.js",
     );
-    const faux = await import(fauxModulePath) as {
+    const faux = await import(pathToFileURL(fauxModulePath).href) as {
       fauxProvider(options?: Record<string, unknown>): {
         provider: unknown;
         getModel(): unknown;
