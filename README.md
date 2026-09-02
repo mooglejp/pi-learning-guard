@@ -34,6 +34,12 @@ pi install -l /absolute/path/to/pi-learning-guard
 pi list --approve
 ```
 
+Install it directly from GitHub instead:
+
+```bash
+pi install -l git:github.com/mooglejp/pi-learning-guard --approve
+```
+
 Or install it for the current user by omitting `-l`. Pi packages execute with the
 user's permissions; review the extension before installation.
 
@@ -47,11 +53,14 @@ pi remove -l /absolute/path/to/pi-learning-guard --approve
 Initialize project-local learning storage:
 
 ```bash
-npm run build
-npm install /absolute/path/to/pi-learning-guard
+npm install --save-dev github:mooglejp/pi-learning-guard
 npx --no-install pi-learn init --scope project
 npx --no-install pi-learn doctor
 ```
+
+The Pi package installation and the npm CLI installation are separate: `pi
+install` loads the extension in Pi, while `npm install` exposes the `pi-learn`
+command to the current project.
 
 When installed through npm, use the equivalent `pi-learn` command. Global state is
 opt-in:
