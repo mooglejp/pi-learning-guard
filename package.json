@@ -11,6 +11,7 @@
     "src",
     "schemas",
     "prompts",
+    "scripts",
     "skills",
     "docs",
     "README.md"
@@ -31,7 +32,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "prepare": "npm run build",
+    "prepare": "node scripts/prepare.mjs",
     "lint": "tsc -p tsconfig.json --noEmit",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "npm run build && node --test dist/test/**/*.test.js",
