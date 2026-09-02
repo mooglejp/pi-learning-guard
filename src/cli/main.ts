@@ -1,12 +1,11 @@
 #!/usr/bin/env node
-import { access, mkdir, readdir, readFile } from "node:fs/promises";
+import { access, readdir, readFile } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { stringify } from "yaml";
 
-import { DEFAULT_CONFIG } from "../config/defaults.js";
 import { loadConfig } from "../config/load.js";
 import { ArtifactStore } from "../artifacts/store.js";
 import { applyKnowledge, knowledgeDiff } from "../artifacts/knowledge.js";
@@ -21,7 +20,7 @@ import { ReflectionQueue } from "../reflection/queue.js";
 import { ObservationStore } from "../observations/store.js";
 import { MetricsStore } from "../metrics/store.js";
 import { createSchemaRegistry } from "../schemas/validator.js";
-import { atomicWriteFile } from "../storage/atomic-file.js";
+import { initializeLearningStorage } from "../storage/initialize.js";
 import { globalLearningPaths, learningPaths, projectLearningPaths } from "../storage/paths.js";
 import { maintainStorage } from "../storage/retention.js";
 import { compileRuleFile } from "../verifier/compiler.js";
@@ -274,12 +273,7 @@ async function incidentCommand(
 
 async function initialize(root: string, scope: "project" | "global"): Promise<number> {
   const paths = learningPaths(root);
-  await Promise.all(
-    [paths.incidents, paths.reflections, paths.candidates, paths.rules, paths.observations,
-      paths.transitions, paths.ledger, paths.snapshots, paths.quarantine, paths.locks]
-      .map((path) => mkdir(path, { recursive: true })),
-  );
-  await access(paths.config).catch(() => atomicWriteFile(paths.config, stringify({ ...DEFAULT_CONFIG, scope })));
+  await initializeLearningStorage(paths, scope);
   process.stdout.write(`Initialized ${root}\n`);
   return 0;
 }

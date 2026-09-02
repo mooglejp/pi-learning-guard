@@ -35,6 +35,7 @@ test("Pi 0.84.4 loads the extension and registers the contract hooks", async () 
     assert.deepEqual([...extension.commands.keys()].sort(), [
       "approve-requirement",
       "incident",
+      "learn",
       "learning-status",
       "promote-rule",
       "reflect",

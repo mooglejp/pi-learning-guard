@@ -50,17 +50,36 @@ remove the project-local package without deleting learning records:
 pi remove -l /absolute/path/to/pi-learning-guard --approve
 ```
 
-Initialize project-local learning storage:
+## Everyday use
+
+No separate initialization is required. On first use, the extension creates the
+project-local `.pi/learning` storage, applies safe retention maintenance, and queues
+detected incidents for reflection. Use the single Pi command below when you want
+to check it:
+
+```text
+/learn
+/learn review
+/learn pause
+/learn resume
+```
+
+`/learn review` presents pending improvements and lets you apply or reject them.
+Verifier candidates enter non-enforcing shadow evaluation first; activation still
+requires explicit confirmation and must pass the promotion policy.
+
+The standalone CLI is optional and intended for diagnostics and advanced rule
+management. Install it into the current project when needed:
 
 ```bash
 npm install --save-dev github:mooglejp/pi-learning-guard
-npx --no-install pi-learn init --scope project
 npx --no-install pi-learn doctor
 ```
 
 The Pi package installation and the npm CLI installation are separate: `pi
 install` loads the extension in Pi, while `npm install` exposes the `pi-learn`
-command to the current project.
+command to the current project. `pi-learn init` remains available for scripts and
+global storage setup but is not needed for normal project-local Pi use.
 
 When installed through npm, use the equivalent `pi-learn` command. Global state is
 opt-in:

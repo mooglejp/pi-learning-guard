@@ -30,6 +30,14 @@ export interface LearningGuardRuntimePort {
   command(name: string, args: string, cwd: string, approved?: boolean): Promise<string>;
 }
 
+interface ReviewCandidate {
+  id: string;
+  type: "knowledge" | "skill" | "verifier";
+  state: "candidate" | "shadow";
+  created_at: string;
+  incident_count: number;
+}
+
 export function registerPiRuntimeAdapter(pi: ExtensionAPI, runtime: LearningGuardRuntimePort): void {
   pi.on("before_agent_start", async (event, ctx) => {
     const content = await runtime.beforeAgentStart({
@@ -101,6 +109,60 @@ export function registerPiRuntimeAdapter(pi: ExtensionAPI, runtime: LearningGuar
         terminate: result.accepted,
         ...(!result.accepted ? { isError: true } : {}),
       };
+    },
+  });
+
+  pi.registerCommand("learn", {
+    description: "Review learning status, improvements, or pause the guard",
+    handler: async (args, ctx) => {
+      try {
+        const action = args.trim().split(/\s+/u)[0] || "status";
+        if (action !== "review") {
+          ctx.ui.notify(await runtime.command("learn", args, ctx.cwd), "info");
+          return;
+        }
+        if (!ctx.hasUI) throw new Error("/learn review requires interactive UI");
+        const candidates = JSON.parse(await runtime.command("learn", "review", ctx.cwd)) as ReviewCandidate[];
+        if (candidates.length === 0) {
+          ctx.ui.notify("No improvements need review.", "info");
+          return;
+        }
+        const labels = candidates.map((candidate) =>
+          `${candidate.type} · ${candidate.state} · ${candidate.id} · ${candidate.incident_count} incident(s)`
+        );
+        const selected = await ctx.ui.select("Choose an improvement to review", labels);
+        if (!selected) return;
+        const candidate = candidates[labels.indexOf(selected)];
+        if (!candidate) return;
+        const preview = await runtime.command("learn", `show ${candidate.id}`, ctx.cwd);
+        const adoptLabel = candidate.type === "verifier" && candidate.state === "candidate"
+          ? "Start shadow evaluation"
+          : candidate.type === "verifier"
+            ? "Activate verifier"
+            : "Apply improvement";
+        const decision = await ctx.ui.select(
+          `${candidate.type} improvement\n${preview.slice(0, 4_000)}`,
+          [adoptLabel, "Reject", "Cancel"],
+        );
+        if (!decision || decision === "Cancel") return;
+        if (decision === "Reject") {
+          if (!await ctx.ui.confirm("Reject this improvement?", candidate.id)) return;
+          ctx.ui.notify(await runtime.command("learn", `reject ${candidate.id}`, ctx.cwd), "info");
+          return;
+        }
+        if (!await ctx.ui.confirm(`${adoptLabel}?`, preview.slice(0, 4_000))) return;
+        if (
+          candidate.type === "verifier" &&
+          candidate.state === "shadow" &&
+          !await ctx.ui.confirm(
+            "Confirm enforcement impact",
+            "This verifier may block Pi operations after activation.",
+          )
+        ) return;
+        ctx.ui.notify(await runtime.command("learn", `adopt ${candidate.id}`, ctx.cwd, true), "info");
+      } catch (error) {
+        ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
+      }
     },
   });
 

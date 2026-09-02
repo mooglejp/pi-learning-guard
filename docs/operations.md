@@ -2,6 +2,12 @@
 
 ## Health check
 
+For normal interactive use, run `/learn` in Pi. Use `/learn review` only when the
+status reports pending improvements; `/learn pause` disables enforcement for the
+current Pi session without changing project configuration.
+
+The standalone commands below are the advanced diagnostic interface:
+
 ```bash
 pi-learn doctor
 pi-learn status
@@ -42,9 +48,10 @@ all active rules before deployment.
 
 ## Retention and metrics
 
-`pi-learn maintenance run` previews ledger retention (30 days), observation
-retention (180 days), and JSONL rotation. Re-run with `--apply` only after reviewing
-the paths. Incident and transition logs are never age-pruned. Use
+The extension applies ledger retention (30 days), observation retention (180
+days), and JSONL rotation once when it opens a project. `pi-learn maintenance run`
+previews the same work for diagnostics; re-run with `--apply` to execute it
+manually. Incident and transition logs are never age-pruned. Use
 `pi-learn metrics report` for decision totals and hook latency percentiles; records
 contain only a session hash, not prompt or tool output.
 

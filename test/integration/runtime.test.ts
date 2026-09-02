@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -17,6 +17,83 @@ import { RuleStore } from "../../src/promotion/store.js";
 
 const extensionUrl = pathToFileURL(join(process.cwd(), "extensions/learner/index.ts")).href;
 const execFileAsync = promisify(execFile);
+
+test("first use initializes storage and incidents queue reflection automatically", async () => {
+  await withProject(async (project) => {
+    const runtime = createRuntime(project);
+    await runtime.beforeAgentStart({ prompt: "work", cwd: project });
+    assert.match(await readFile(join(project, ".pi/learning/config.yaml"), "utf8"), /scope: project/u);
+
+    const recorded = await runtime.command("incident", "Wrong command | Use the project command", project);
+    assert.match(recorded, /Incident recorded/u);
+    const pending = JSON.parse(await runtime.command("reflect", "", project)) as unknown[];
+    assert.equal(pending.length, 1);
+    assert.match(await runtime.command("learn", "status", project), /1 reflection\(s\) queued/u);
+  });
+});
+
+test("automatic learning storage does not make a clean worktree appear dirty", async () => {
+  await withProject(async (project) => {
+    await execFileAsync("git", ["add", "src.ts"], { cwd: project });
+    await execFileAsync("git", [
+      "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "baseline", "--quiet",
+    ], { cwd: project });
+    const runtime = createRuntime(project);
+    await runtime.beforeAgentStart({ prompt: "work", cwd: project });
+    const result = await runtime.toolCall({
+      toolCallId: "clean-reset", toolName: "bash", input: { command: "git reset --hard" }, cwd: project,
+    });
+    assert.equal(result.block, false);
+  });
+});
+
+test("learn pause disables enforcement for the current Pi session", async () => {
+  await withProject(async (project) => {
+    const runtime = createRuntime(project);
+    await runtime.beforeAgentStart({ prompt: "change", cwd: project });
+    await writeFile(join(project, "src.ts"), "changed", "utf8");
+    assert.match(await runtime.command("learn", "pause", project), /paused/u);
+    assert.equal((await runtime.toolCall({
+      toolCallId: "paused-danger", toolName: "bash", input: { command: "git reset --hard" }, cwd: project,
+    })).block, false);
+    assert.equal(await runtime.command("learn", "resume", project), "Learning guard resumed.");
+    assert.equal((await runtime.toolCall({
+      toolCallId: "active-danger", toolName: "bash", input: { command: "git reset --hard" }, cwd: project,
+    })).block, true);
+  });
+});
+
+test("learn review applies an approved knowledge improvement", async () => {
+  await withProject(async (project) => {
+    const runtime = createRuntime(project);
+    await runtime.beforeAgentStart({ prompt: "work", cwd: project });
+    const directory = join(project, ".pi/learning/candidates/knowledge");
+    await mkdir(directory, { recursive: true });
+    const content = "Run the repository typecheck after editing TypeScript.";
+    const candidate = {
+      schema_version: 1,
+      id: "0198e7c5-8e40-7cf0-b630-41126939599e",
+      incident_ids: ["0198e7c2-4db9-7b6c-a8de-56a1f44ea2b1"],
+      reflection_ids: ["0198e7c4-4db9-7b6c-a8de-56a1f44ea2b1"],
+      artifact_type: "knowledge",
+      scope: "project",
+      state: "candidate",
+      created_at: "2026-08-31T00:00:00Z",
+      created_by: "critic",
+      content_hash: contentHash(content),
+      content,
+    };
+    await writeFile(join(directory, `${candidate.id}.json`), JSON.stringify(candidate), "utf8");
+
+    const review = JSON.parse(await runtime.command("learn", "review", project)) as Array<{ id: string }>;
+    assert.deepEqual(review.map(({ id }) => id), [candidate.id]);
+    await assert.rejects(runtime.command("learn", `adopt ${candidate.id}`, project), /requires confirmation/u);
+    assert.match(await runtime.command("learn", `adopt ${candidate.id}`, project, true), /Applied knowledge/u);
+    assert.match(await readFile(join(project, "AGENTS.md"), "utf8"), /repository typecheck/u);
+    const applied = JSON.parse(await runtime.command("learn", `show ${candidate.id}`, project)) as { state: string };
+    assert.equal(applied.state, "active");
+  });
+});
 
 test("built-in guard blocks destructive git commands in a dirty workspace", async () => {
   await withProject(async (project) => {

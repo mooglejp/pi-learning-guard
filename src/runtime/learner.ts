@@ -11,6 +11,8 @@ import type {
 } from "../adapters/pi-runtime.js";
 import type { LearningGuardConfig } from "../config/defaults.js";
 import { ArtifactStore } from "../artifacts/store.js";
+import { applyKnowledge } from "../artifacts/knowledge.js";
+import { applySkill } from "../artifacts/skill.js";
 import { loadConfig } from "../config/load.js";
 import { IncidentDetector } from "../incidents/detector.js";
 import type { IncidentDraft } from "../incidents/model.js";
@@ -24,8 +26,10 @@ import { ReflectionQueue } from "../reflection/queue.js";
 import { ObservationStore } from "../observations/store.js";
 import { evaluatePromotionReadiness } from "../promotion/policy.js";
 import { appendJsonl } from "../storage/jsonl.js";
+import { initializeLearningStorage } from "../storage/initialize.js";
 import { uuidV7 } from "../storage/id.js";
 import { globalLearningPaths, projectLearningPaths, type LearningPaths } from "../storage/paths.js";
+import { maintainStorage } from "../storage/retention.js";
 import { evaluateRules, EVALUATOR_VERSION } from "../verifier/engine.js";
 import { formatViolationMessage } from "../verifier/messages.js";
 import { normalizeToolCall, normalizeToolResult } from "../verifier/normalizers.js";
@@ -52,11 +56,13 @@ interface RuntimeState {
   projectRulesEnabled: boolean;
   globalRulesEnabled: boolean;
   incidentBacklog: IncidentDraft[];
+  paused: boolean;
 }
 
 export class LearningGuardRuntime implements LearningGuardRuntimePort {
   #state?: RuntimeState;
   #followupFingerprints = new Set<string>();
+  #notifiedCandidateIds = new Set<string>();
   #followupCount = 0;
   #pendingGuardFollowup = false;
 
@@ -67,7 +73,7 @@ export class LearningGuardRuntime implements LearningGuardRuntimePort {
 
   async beforeAgentStart(event: { prompt: string; cwd: string; sessionId?: string }): Promise<string | undefined> {
     const state = await this.ensureState(event.cwd, event.sessionId);
-    if (!state.config.enabled) return undefined;
+    if (!this.isEnabled(state)) return undefined;
     if (this.#pendingGuardFollowup) {
       this.#pendingGuardFollowup = false;
     } else {
@@ -93,6 +99,13 @@ export class LearningGuardRuntime implements LearningGuardRuntimePort {
     try {
       const projectArtifacts = await new ArtifactStore(state.paths).list();
       const globalArtifacts = state.globalRulesEnabled ? await new ArtifactStore(state.globalPaths).list() : [];
+      const newReviewable = projectArtifacts.filter(({ id, state: artifactState }) =>
+        (artifactState === "candidate" || artifactState === "shadow") && !this.#notifiedCandidateIds.has(id)
+      );
+      if (newReviewable.length > 0) {
+        lines.push(`${newReviewable.length} learned improvement(s) are ready. Use /learn review when convenient.`);
+        for (const { id } of newReviewable) this.#notifiedCandidateIds.add(id);
+      }
       const approved = [...globalArtifacts, ...projectArtifacts]
         .filter(({ state: artifactState, artifact_type: type }) =>
           artifactState === "active" && (type === "knowledge" || type === "skill")
@@ -120,13 +133,13 @@ export class LearningGuardRuntime implements LearningGuardRuntimePort {
 
   async toolCall(event: RuntimeToolCall): Promise<{ block: boolean; reason?: string }> {
     const state = await this.ensureState(event.cwd);
-    if (!state.config.enabled) return { block: false };
+    if (!this.isEnabled(state)) return { block: false };
     await this.reconcile(state);
     const call = await normalizeToolCall(event, state.projectRoot, event.cwd);
     state.ledger.recordToolCall(call);
     await this.persistNewLedgerEvents(state);
 
-    const builtIn = builtInDangerousCommand(call, state.config.enabled && state.workingTreeDirty);
+    const builtIn = builtInDangerousCommand(call, this.isEnabled(state) && state.workingTreeDirty);
     if (builtIn) {
       await this.recordIncident(
         state,
@@ -168,7 +181,7 @@ export class LearningGuardRuntime implements LearningGuardRuntimePort {
 
   async toolResult(event: RuntimeToolResult): Promise<void> {
     const state = await this.ensureState(event.cwd);
-    if (!state.config.enabled) return;
+    if (!this.isEnabled(state)) return;
     const result = normalizeToolResult(event.toolCallId, {
       isError: event.isError,
       exitCode: event.exitCode,
@@ -200,7 +213,7 @@ export class LearningGuardRuntime implements LearningGuardRuntimePort {
 
   async turnEnd(event: { turnIndex: number; cwd: string }): Promise<void> {
     const state = await this.ensureState(event.cwd);
-    if (!state.config.enabled) return;
+    if (!this.isEnabled(state)) return;
     state.turnIndex = event.turnIndex;
     await this.reconcile(state);
     const evaluationStartedAt = performance.now();
@@ -216,7 +229,7 @@ export class LearningGuardRuntime implements LearningGuardRuntimePort {
 
   async agentEnd(event: { cwd: string }): Promise<{ message?: string; triggerTurn: boolean }> {
     const state = await this.ensureState(event.cwd);
-    if (!state.config.enabled) return { triggerTurn: false };
+    if (!this.isEnabled(state)) return { triggerTurn: false };
     await this.reconcile(state);
     const evaluationStartedAt = performance.now();
     const result = evaluateRules(
@@ -274,6 +287,9 @@ export class LearningGuardRuntime implements LearningGuardRuntimePort {
 
   async finishTask(summary: string, cwd: string): Promise<{ accepted: boolean; message: string }> {
     const state = await this.ensureState(cwd);
+    if (!this.isEnabled(state)) {
+      return { accepted: true, message: `Learning guard is paused; completion accepted: ${summary}` };
+    }
     await this.reconcile(state);
     const evaluationStartedAt = performance.now();
     const result = evaluateRules(
@@ -305,6 +321,7 @@ export class LearningGuardRuntime implements LearningGuardRuntimePort {
 
   async command(name: string, args: string, cwd: string, approved?: boolean): Promise<string> {
     const state = await this.ensureState(cwd);
+    if (name === "learn") return this.learnCommand(state, args, approved);
     if (name === "learning-status") {
       const counts = countStates(state.rules);
       const pending = await new ReflectionQueue(state.paths).pending();
@@ -324,6 +341,7 @@ export class LearningGuardRuntime implements LearningGuardRuntimePort {
         state.detector.manual(summary, expected),
         this.incidentContext(state),
       );
+      await this.queueReflection(state, incident.id);
       return `Incident recorded: ${incident.id}`;
     }
     if (name === "reflect") {
@@ -466,12 +484,92 @@ export class LearningGuardRuntime implements LearningGuardRuntimePort {
     throw new Error(`Unknown learning command: ${name}`);
   }
 
+  private async learnCommand(state: RuntimeState, args: string, approved?: boolean): Promise<string> {
+    const [action = "status", id] = args.trim().split(/\s+/u);
+    if (action === "status" || action === "") {
+      const counts = countStates(state.rules);
+      const [pending, artifacts] = await Promise.all([
+        new ReflectionQueue(state.paths).pending(),
+        new ArtifactStore(state.paths).list(),
+      ]);
+      const reviewable = artifacts.filter(({ state: candidateState }) =>
+        candidateState === "candidate" || candidateState === "shadow"
+      );
+      return [
+        `Learning guard: ${state.paused ? "paused for this session" : state.config.enabled ? "active" : "disabled"}`,
+        `Rules: ${counts.active ?? 0} active, ${counts.shadow ?? 0} shadow`,
+        `Review: ${reviewable.length} improvement(s), ${pending.length} reflection(s) queued`,
+        state.warnings.length > 0 ? `Health: degraded (${state.warnings.length} warning(s))` : "Health: ok",
+        "Commands: /learn review · /learn pause · /learn resume",
+      ].join("\n");
+    }
+    if (action === "pause") {
+      state.paused = true;
+      return "Learning guard paused for this Pi session. Use /learn resume to re-enable it.";
+    }
+    if (action === "resume") {
+      if (!state.config.enabled) return "Learning guard is disabled in config.yaml.";
+      state.paused = false;
+      return "Learning guard resumed.";
+    }
+
+    const store = new ArtifactStore(state.paths);
+    if (action === "review") {
+      const candidates = (await store.list())
+        .filter(({ state: candidateState }) => candidateState === "candidate" || candidateState === "shadow")
+        .sort((left, right) => left.created_at.localeCompare(right.created_at))
+        .map((candidate) => ({
+          id: candidate.id,
+          type: candidate.artifact_type,
+          state: candidate.state,
+          created_at: candidate.created_at,
+          incident_count: candidate.incident_ids.length,
+        }));
+      return JSON.stringify(candidates);
+    }
+    if (!id) throw new Error(`Usage: /learn ${action} <candidate-id>`);
+    if (action === "show") return JSON.stringify(await store.get(id), null, 2);
+    if (action === "reject") {
+      await store.reject(id, "Rejected from /learn review", "pi-user");
+      return `Rejected improvement ${id}.`;
+    }
+    if (action === "adopt") {
+      const candidate = await store.get(id);
+      if (candidate.artifact_type === "verifier") {
+        if (candidate.state === "candidate") {
+          const shadow = await store.promoteVerifierToShadow(id, state.schemaDirectory);
+          state.rules = await this.loadRules(state);
+          return `Started safe shadow evaluation for verifier ${shadow.id}. It is not enforcing yet.`;
+        }
+        if (candidate.state !== "shadow") throw new Error(`Verifier cannot be adopted from ${candidate.state}`);
+        const ruleId = (candidate.content as { id?: unknown }).id;
+        if (typeof ruleId !== "string") throw new Error("Verifier candidate has no rule id");
+        return this.command("promote-rule", ruleId, state.projectRoot, approved);
+      }
+      if (!approved) throw new Error("Applying an improvement requires confirmation");
+      if (candidate.state !== "candidate") throw new Error(`Improvement cannot be adopted from ${candidate.state}`);
+      if (candidate.artifact_type === "knowledge") {
+        await applyKnowledge(candidate, join(state.projectRoot, "AGENTS.md"));
+      } else {
+        await applySkill(candidate, state.projectRoot);
+      }
+      await store.activateStaged(id, "pi-user");
+      return `Applied ${candidate.artifact_type} improvement ${id}.`;
+    }
+    throw new Error(`Unknown /learn action: ${action}`);
+  }
+
+  private isEnabled(state: RuntimeState): boolean {
+    return state.config.enabled && !state.paused;
+  }
+
   private async ensureState(cwd: string, piSessionId?: string): Promise<RuntimeState> {
     const projectRoot = await findProjectRoot(cwd);
     if (this.#state?.projectRoot === projectRoot) return this.#state;
     const paths = projectLearningPaths(projectRoot);
     const globalPaths = this.options.globalPaths ?? globalLearningPaths();
     const schemaDirectory = await findSchemaDirectory(this.moduleUrl);
+    await initializeLearningStorage(paths, "project");
     const loaded = await loadConfig(paths.config, schemaDirectory);
     const globalConfigExists = await access(globalPaths.config).then(() => true, () => false);
     const globalLoaded = globalConfigExists ? await loadConfig(globalPaths.config, schemaDirectory) : undefined;
@@ -498,7 +596,11 @@ export class LearningGuardRuntime implements LearningGuardRuntimePort {
       projectRulesEnabled: loaded.config.enabled,
       globalRulesEnabled: globalLoaded?.config.enabled ?? false,
       incidentBacklog: [],
+      paused: false,
     };
+    await maintainStorage(paths).catch((error) => {
+      state.warnings.push(`Automatic storage maintenance skipped: ${String(error)}`);
+    });
     state.rules = await this.loadRules(state);
     this.#state = state;
     return state;
@@ -612,7 +714,8 @@ export class LearningGuardRuntime implements LearningGuardRuntimePort {
 
   private async recordIncident(state: RuntimeState, draft: IncidentDraft): Promise<void> {
     try {
-      await state.incidents.create(draft, this.incidentContext(state));
+      const incident = await state.incidents.create(draft, this.incidentContext(state));
+      await this.queueReflection(state, incident.id);
     } catch (error) {
       await new MetricsStore(state.paths).recordOperational("incident_storage_error").catch(() => undefined);
       if (state.incidentBacklog.length < state.config.limits.max_incidents_per_session) {
@@ -681,12 +784,20 @@ export class LearningGuardRuntime implements LearningGuardRuntimePort {
     while (state.incidentBacklog.length > 0) {
       const draft = state.incidentBacklog[0]!;
       try {
-        await state.incidents.create(draft, this.incidentContext(state));
+        const incident = await state.incidents.create(draft, this.incidentContext(state));
+        await this.queueReflection(state, incident.id);
         state.incidentBacklog.shift();
       } catch {
         return;
       }
     }
+  }
+
+  private async queueReflection(state: RuntimeState, incidentId: string): Promise<void> {
+    if (!state.config.reflection.enabled) return;
+    await new ReflectionQueue(state.paths).enqueue(incidentId).catch((error) => {
+      state.warnings.push(`Automatic reflection queueing skipped: ${String(error)}`);
+    });
   }
 
   private async recordEvaluations(
@@ -813,7 +924,15 @@ async function detectWorkingTreeDirty(
   current: WorkspaceSnapshot,
 ): Promise<boolean> {
   try {
-    const { stdout } = await execFileAsync("git", ["status", "--porcelain=v1", "--untracked-files=normal"], {
+    const { stdout } = await execFileAsync("git", [
+      "status",
+      "--porcelain=v1",
+      "--untracked-files=normal",
+      "--",
+      ".",
+      ":(exclude).pi/learning",
+      ":(exclude).pi/learning/**",
+    ], {
       cwd: projectRoot,
       timeout: 2_000,
       maxBuffer: 1_000_000,
