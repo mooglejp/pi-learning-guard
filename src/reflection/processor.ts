@@ -35,7 +35,7 @@ export class ReflectionProcessor {
         readFile(join(this.schemaDirectory, "reflection.schema.json"), "utf8"),
       ]);
       const output = await withTimeout(this.critic.generate({
-        incident,
+        incident: criticIncident(incident),
         evidenceExcerpts: [],
         repositoryMetadata: { commands: [], paths: [] },
         allowedTemplates: [...ALLOWED_TEMPLATES],
@@ -45,7 +45,11 @@ export class ReflectionProcessor {
       if (typeof output === "string" && output.length > this.maxCriticOutputChars) {
         throw new Error(`Critic output exceeds ${this.maxCriticOutputChars} characters`);
       }
-      const parsed = typeof output === "string" ? strictParse(output) : output;
+      const parsed = withCriticProvenance(
+        typeof output === "string" ? strictParse(output) : output,
+        this.critic.provider,
+        this.critic.model,
+      );
       const reflection = await validateReflection(parsed, incident, this.schemaDirectory);
       await atomicWriteFile(
         join(this.paths.reflections, `${reflection.id}.json`),
@@ -68,6 +72,26 @@ export class ReflectionProcessor {
       return undefined;
     }
   }
+}
+
+function criticIncident(incident: Awaited<ReturnType<IncidentStore["get"]>>): Awaited<ReturnType<IncidentStore["get"]>> {
+  return {
+    ...incident,
+    scope: { ...incident.scope, project_root_fingerprint: "[redacted]" },
+    session: { ...incident.session, id: "[redacted]", turn_index: 0, cwd: "[project]" },
+    evidence_refs: [],
+    redaction: { ...incident.redaction, patterns: [] },
+    dedupe_fingerprint: "[redacted]",
+    related_incident_ids: [],
+  };
+}
+
+function withCriticProvenance(value: unknown, provider: string, model: string): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  return {
+    ...value,
+    critic: { provider, model, prompt_version: "reflection-v1" },
+  };
 }
 
 async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, signal?: AbortSignal): Promise<T> {

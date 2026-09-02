@@ -6,6 +6,11 @@ For normal interactive use, run `/learn` in Pi. Use `/learn review` only when th
 status reports pending improvements; `/learn pause` disables enforcement for the
 current Pi session without changing project configuration.
 
+Run `/learn setup` once to approve automatic reflection with the selected Pi
+model. The status reports a model mismatch and pauses calls if Pi later switches
+models. `/learn critic-off` disables calls without deleting queued incidents;
+`/learn process` retries one queued incident immediately when diagnosing a critic.
+
 The standalone commands below are the advanced diagnostic interface:
 
 ```bash
@@ -36,8 +41,9 @@ the middle of a log is not discarded automatically and requires review.
 ## Critic outage or invalid output
 
 Pi work continues. Jobs become failed and a redacted diagnostic is written to
-`quarantine/`. Fix or replace the trusted critic adapter, then explicitly enqueue
-the incident again. Never copy quarantined output directly into a rule.
+`quarantine/`. Fix the selected model or authentication, then enqueue the incident
+again and use `/learn process` (or allow the next agent run to process it). Never
+copy quarantined output directly into a rule.
 
 ## Upgrade
 

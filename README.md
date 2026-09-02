@@ -54,8 +54,16 @@ pi remove -l /absolute/path/to/pi-learning-guard --approve
 
 No separate initialization is required. On first use, the extension creates the
 project-local `.pi/learning` storage, applies safe retention maintenance, and queues
-detected incidents for reflection. Use the single Pi command below when you want
-to check it:
+detected incidents for reflection. Run this once in Pi to enable the isolated
+critic with the currently selected model:
+
+```text
+/learn setup
+```
+
+The confirmation dialog shows the exact model and data scope. After setup, one
+queued incident is reflected after each agent run and becomes an improvement for
+review. Normal operation only needs these commands:
 
 ```text
 /learn
@@ -144,9 +152,12 @@ pi-learn incident list --status open
 pi-learn reflect <incident-id>
 ```
 
-The recommended initial configuration leaves the external critic disabled. A
-trusted integration can provide the `CriticAdapter`; alternatively import a JSON
-reflection for strict validation and staging:
+Automatic reflection is off until `/learn setup` is confirmed. It uses the
+currently selected Pi model in a separate, tool-free request. If the selected
+model changes, processing pauses until setup is confirmed again. To stop it while
+retaining queued incidents, run `/learn critic-off`.
+
+Alternatively import a JSON reflection for strict validation and staging:
 
 ```bash
 pi-learn reflect <incident-id> --input reflection.json
@@ -187,6 +198,14 @@ and atomic rename; an incomplete final JSONL record is quarantined during recove
 Raw tool output is not stored by default. Incident text is normalized to LF and
 redacts common credential assignments, bearer tokens, private keys, configured
 secret patterns, and absolute home paths.
+
+The critic receives only the stored incident ID, timestamps, trigger metadata,
+status, scope kind, summary, expected result, observed result, and the public
+reflection schema/templates. Session/turn IDs, working directories, project and
+deduplication fingerprints, configured secret patterns, related incident IDs,
+evidence paths, raw tool output, repository files, the Pi conversation, and Pi's
+system prompt are not sent by this extension. Provider usage and charges follow
+the selected Pi model.
 
 Hook latency and aggregate decisions are stored without raw prompts/tool output or
 plain session IDs. Inspect and maintain them with:

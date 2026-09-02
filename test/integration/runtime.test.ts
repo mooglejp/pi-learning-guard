@@ -9,6 +9,7 @@ import test from "node:test";
 
 import { stringify } from "yaml";
 
+import { FunctionCriticAdapter, type CriticInput } from "../../src/adapters/critic.js";
 import { DEFAULT_CONFIG } from "../../src/config/defaults.js";
 import { LearningGuardRuntime } from "../../src/runtime/learner.js";
 import { learningPaths } from "../../src/storage/paths.js";
@@ -29,6 +30,55 @@ test("first use initializes storage and incidents queue reflection automatically
     const pending = JSON.parse(await runtime.command("reflect", "", project)) as unknown[];
     assert.equal(pending.length, 1);
     assert.match(await runtime.command("learn", "status", project), /1 reflection\(s\) queued/u);
+  });
+});
+
+test("consented critic processes one redacted incident into a review candidate", async () => {
+  await withProject(async (project) => {
+    const runtime = createRuntime(project);
+    await runtime.beforeAgentStart({ prompt: "work", cwd: project, sessionId: "private-session" });
+    const recorded = await runtime.command(
+      "incident",
+      "The generated client was stale | Regenerate the client before building",
+      project,
+    );
+    const incidentId = recorded.split(": ")[1]!;
+    await runtime.configureCritic(project, { provider: "faux", model: "critic-model" });
+    let received: CriticInput | undefined;
+    const critic = new FunctionCriticAdapter("faux", "critic-model", async (input) => {
+      received = input;
+      return JSON.stringify({
+        schema_version: 1,
+        id: "0198e7c5-8e40-7cf0-b630-41126939599f",
+        incident_id: incidentId,
+        critic: { provider: "untrusted", model: "untrusted", prompt_version: "untrusted" },
+        direct_cause: "The required generation step was missed",
+        recurrence_conditions: ["Generated sources are stale"],
+        generalizable: true,
+        classification: "knowledge",
+        classification_reason: "The correction is useful project knowledge",
+        false_positive_risks: [],
+        proposal: {
+          artifact_type: "knowledge",
+          template: "knowledge_note",
+          parameters: { text: "Regenerate the client before building." },
+        },
+        confidence: 0.8,
+        created_at: "2026-09-02T00:00:00Z",
+      });
+    });
+
+    assert.deepEqual(await runtime.processNextReflection(project, new FunctionCriticAdapter(
+      "other", "model", async () => "not called",
+    )), { state: "disabled" });
+    const result = await runtime.processNextReflection(project, critic);
+    assert.equal(result.state, "created");
+    assert.equal(received?.incident.session.id, "[redacted]");
+    assert.equal(received?.incident.session.cwd, "[project]");
+    assert.equal(received?.incident.scope.project_root_fingerprint, "[redacted]");
+    assert.deepEqual(received?.incident.evidence_refs, []);
+    const candidates = JSON.parse(await runtime.command("learn", "review", project)) as unknown[];
+    assert.equal(candidates.length, 1);
   });
 });
 

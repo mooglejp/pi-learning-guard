@@ -31,6 +31,11 @@ state transition code are trusted to make enforcement decisions.
   storage or quarantine.
 - Promotion uses revision CAS, evidence thresholds, replay evidence, explicit
   approval, and an append-only transition record.
+- Automatic critic calls require per-project interactive consent pinned to the
+  selected provider/model. They use a fresh tool-free context and exclude the Pi
+  conversation, system prompt, raw tool output, repository files, session ID,
+  turn index, working directory, project/deduplication fingerprints, secret
+  patterns, related incident IDs, and evidence paths.
 
 ## Residual risks
 
@@ -44,3 +49,6 @@ state transition code are trusted to make enforcement decisions.
 - Workspace hashing intentionally skips symlinks, `.git`, `.pi`, large files, and
   configured ignored directories. Git status supplies the independent dirty-tree
   fact when Git is available.
+- Approved incident summaries, expected/observed results, trigger metadata,
+  timestamps, and incident IDs leave the machine when the configured Pi model is
+  remote. Provider retention, billing, and policy still apply.

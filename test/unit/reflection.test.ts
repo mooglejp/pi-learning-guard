@@ -36,6 +36,9 @@ test("validated critic output stages a side-effect-free verifier candidate", asy
     const job = await queue.enqueue(incident.id);
     const result = await new ReflectionProcessor(paths, schemaDirectory, incidents, critic, queue).process(job);
     assert.equal(result?.id, reflection.id);
+    assert.deepEqual(result?.critic, {
+      provider: "test", model: "deterministic", prompt_version: "reflection-v1",
+    });
 
     const candidates = await new ArtifactStore(paths).list();
     assert.equal(candidates.length, 1);

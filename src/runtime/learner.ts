@@ -6,9 +6,11 @@ import { fileURLToPath } from "node:url";
 
 import type {
   LearningGuardRuntimePort,
+  ReflectionRunResult,
   RuntimeToolCall,
   RuntimeToolResult,
 } from "../adapters/pi-runtime.js";
+import type { CriticAdapter } from "../adapters/critic.js";
 import type { LearningGuardConfig } from "../config/defaults.js";
 import { ArtifactStore } from "../artifacts/store.js";
 import { applyKnowledge } from "../artifacts/knowledge.js";
@@ -23,6 +25,12 @@ import { EvidenceLedger } from "../ledger/store.js";
 import { MetricsStore, type HookMetric } from "../metrics/store.js";
 import { RuleStore } from "../promotion/store.js";
 import { ReflectionQueue } from "../reflection/queue.js";
+import { ReflectionProcessor } from "../reflection/processor.js";
+import {
+  type CriticConsent,
+  readCriticConsent,
+  writeCriticConsent,
+} from "../reflection/critic-consent.js";
 import { ObservationStore } from "../observations/store.js";
 import { evaluatePromotionReadiness } from "../promotion/policy.js";
 import { appendJsonl } from "../storage/jsonl.js";
@@ -70,6 +78,42 @@ export class LearningGuardRuntime implements LearningGuardRuntimePort {
     private readonly moduleUrl: string,
     private readonly options: { globalPaths?: LearningPaths } = {},
   ) {}
+
+  async getCriticConsent(cwd: string): Promise<CriticConsent | undefined> {
+    return readCriticConsent((await this.ensureState(cwd)).paths);
+  }
+
+  async configureCritic(
+    cwd: string,
+    selection?: { provider: string; model: string },
+  ): Promise<CriticConsent> {
+    return writeCriticConsent((await this.ensureState(cwd)).paths, selection);
+  }
+
+  async processNextReflection(cwd: string, critic: CriticAdapter): Promise<ReflectionRunResult> {
+    const state = await this.ensureState(cwd);
+    if (!state.config.enabled || !state.config.reflection.enabled) return { state: "disabled" };
+    if (state.paused) return { state: "paused" };
+    const consent = await readCriticConsent(state.paths);
+    if (
+      !consent?.enabled || consent.provider !== critic.provider ||
+      consent.model !== critic.model
+    ) return { state: "disabled" };
+    const job = (await new ReflectionQueue(state.paths).pending())[0];
+    if (!job) return { state: "empty" };
+    const reflection = await new ReflectionProcessor(
+      state.paths,
+      state.schemaDirectory,
+      state.incidents,
+      critic,
+      new ReflectionQueue(state.paths),
+      state.config.promotion.auto_candidate_to_shadow,
+      30_000,
+      1_000_000,
+      state.config.promotion.default_mode,
+    ).process(job);
+    return reflection ? { state: "created", reflectionId: reflection.id } : { state: "failed" };
+  }
 
   async beforeAgentStart(event: { prompt: string; cwd: string; sessionId?: string }): Promise<string | undefined> {
     const state = await this.ensureState(event.cwd, event.sessionId);
@@ -495,12 +539,16 @@ export class LearningGuardRuntime implements LearningGuardRuntimePort {
       const reviewable = artifacts.filter(({ state: candidateState }) =>
         candidateState === "candidate" || candidateState === "shadow"
       );
+      const consent = await readCriticConsent(state.paths);
       return [
         `Learning guard: ${state.paused ? "paused for this session" : state.config.enabled ? "active" : "disabled"}`,
         `Rules: ${counts.active ?? 0} active, ${counts.shadow ?? 0} shadow`,
         `Review: ${reviewable.length} improvement(s), ${pending.length} reflection(s) queued`,
+        consent?.enabled
+          ? `Critic: ${consent.provider}/${consent.model}`
+          : "Critic: off (run /learn setup once to enable automatic reflection)",
         state.warnings.length > 0 ? `Health: degraded (${state.warnings.length} warning(s))` : "Health: ok",
-        "Commands: /learn review · /learn pause · /learn resume",
+        "Commands: /learn setup · /learn review · /learn pause · /learn resume",
       ].join("\n");
     }
     if (action === "pause") {

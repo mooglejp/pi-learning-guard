@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 export interface LearningPaths {
   root: string;
   config: string;
+  critic: string;
   incidents: string;
   reflections: string;
   candidates: string;
@@ -28,6 +29,7 @@ export function learningPaths(root: string): LearningPaths {
   return {
     root,
     config: join(root, "config.yaml"),
+    critic: join(root, "critic.json"),
     incidents: join(root, "incidents"),
     reflections: join(root, "reflections"),
     candidates: join(root, "candidates"),
